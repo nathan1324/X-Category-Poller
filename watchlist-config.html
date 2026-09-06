@@ -33,7 +33,10 @@
   .btn-mini:hover{color:var(--ink);text-decoration:underline}
   .btn-mini.danger:hover{color:var(--fade)}
 
-  /* category = real container */
+  .settings{background:var(--surface);border:1px solid var(--line);padding:16px;margin-bottom:20px}
+  .settings-head{font-size:14px;font-weight:600;margin-bottom:12px}
+  .settings-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:13px}
+
   .cat{margin-bottom:38px}
   .cat-head{display:flex;align-items:baseline;gap:10px;padding-bottom:7px;border-bottom:2px solid var(--ink);margin-bottom:16px}
   .cat-name{font-size:18px;font-weight:600;letter-spacing:-.01em}
@@ -94,6 +97,19 @@
     <input type="file" id="fileInput" accept=".yaml,.yml,.txt" class="hidden">
   </div>
 
+  <div class="settings">
+    <div class="settings-head">Global settings</div>
+    <div class="settings-grid">
+      <div><label for="f-tz">Timezone</label>
+        <input id="f-tz" value="America/Denver"></div>
+      <div><label for="f-poll">Poll interval (seconds)</label>
+        <input id="f-poll" class="mono" type="number" min="60" value="7200"></div>
+    </div>
+    <div style="margin-top:12px;display:flex;gap:8px">
+      <button class="btn-mini" id="saveSettings">Save</button>
+    </div>
+  </div>
+
   <div id="tree"></div>
 
   <div class="yaml">
@@ -114,26 +130,20 @@ const slugify = s => s.trim().toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/
 const envFor = slug => "WEBHOOK_" + (slug || "channel").toUpperCase().replace(/-/g,"_");
 
 let state = {
-  timezone:"America/Denver", pollSeconds:90,
+  timezone:"America/Denver", pollSeconds:7200,
   categories:[
     {id:"c1", name:"Sharp data"},
     {id:"c2", name:"Fade"},
     {id:"c3", name:"Everything else"}
   ],
   channels:[
-    {id:"h1", category:"c1", name:"handle-splits", env:"WEBHOOK_HANDLE_SPLITS"},
+    {id:"h1", category:"c1", name:"splits", env:"WEBHOOK_SPLITS"},
     {id:"h2", category:"c2", name:"fade-material", env:"WEBHOOK_FADE_MATERIAL"},
     {id:"h3", category:"c3", name:"creators", env:"WEBHOOK_CREATORS"}
   ],
-  accounts:[
-    {id:uid(), handle:"VSiNLive", channel:"h1", disposition:"data", skipReplies:true,
-     skipRetweets:true, deny:"promo code, link in bio, use code", start:"09:00", end:"23:30", maxPerHour:6},
-    {id:uid(), handle:"ActionNetworkHQ", channel:"h1", disposition:"data", skipReplies:true,
-     skipRetweets:true, deny:"promo code, link in bio, use code", start:"09:00", end:"23:30", maxPerHour:6}
-  ]
+  accounts:[]
 };
 
-// edit = {kind:'account'|'channel'|'category', id} | {kind:'newAccount', parent} | {kind:'newChannel', parent} | {kind:'newCategory'}
 let edit = null;
 
 async function save(){ try{ await window.storage.set("watchlist", JSON.stringify(state)); }catch(e){} }
@@ -151,7 +161,6 @@ function quiet(text, fn){
   b.className = "btn-quiet"; b.textContent = text; b.onclick = fn; return b;
 }
 
-/* ---------------- render ---------------- */
 function render(){
   const host = $("tree"); host.innerHTML = "";
 
@@ -259,7 +268,6 @@ function rowView(a){
   return el;
 }
 
-/* ---------------- forms ---------------- */
 function nameForm(labelText, value, onSave){
   const el = document.createElement("div");
   el.className = "editor";
@@ -304,7 +312,7 @@ function channelForm(ch){
 
 function blank(channelId){
   return {id:uid(), handle:"", channel:channelId, disposition:"follow", skipReplies:true,
-    skipRetweets:true, deny:"promo code, link in bio", start:"09:00", end:"23:30", maxPerHour:6, _new:true};
+    skipRetweets:true, deny:"promo code, link in bio", start:"09:00", end:"23:30", maxPerHour:20, _new:true};
 }
 
 function accountForm(a){
@@ -317,7 +325,7 @@ function accountForm(a){
   }).join("");
 
   el.innerHTML = `<div class="grid">
-      <div><label for="f-handle">Account handle</label><input id="f-handle" class="mono" value="${esc(a.handle)}" placeholder="VSiNLive"></div>
+      <div><label for="f-handle">Account handle</label><input id="f-handle" class="mono" value="${esc(a.handle)}" placeholder="BetMGMNews"></div>
       <div><label for="f-disp">Treat as</label><select id="f-disp">
         <option value="data"${a.disposition==="data"?" selected":""}>Data source</option>
         <option value="follow"${a.disposition==="follow"?" selected":""}>Follow</option>
@@ -342,7 +350,7 @@ function accountForm(a){
     if(!h){ $("f-handle").focus(); return; }
     const rec = {id:a.id, handle:h, channel:$("f-chan").value, disposition:$("f-disp").value,
       skipReplies:$("f-rep").checked, skipRetweets:$("f-rt").checked, deny:$("f-deny").value.trim(),
-      start:$("f-start").value.trim(), end:$("f-end").value.trim(), maxPerHour:+$("f-max").value || 6};
+      start:$("f-start").value.trim(), end:$("f-end").value.trim(), maxPerHour:+$("f-max").value || 20};
     if(a._new) state.accounts.push(rec);
     else state.accounts = state.accounts.map(x => x.id===a.id ? rec : x);
     edit = null; commit();
@@ -360,7 +368,6 @@ function accountForm(a){
   return el;
 }
 
-/* ---------------- yaml ---------------- */
 function toYaml(){
   const L = [];
   L.push(`timezone: ${state.timezone}`);
@@ -398,7 +405,10 @@ function toYaml(){
 }
 
 function fromYaml(text){
-  const val = s => String(s ?? "").replace(/^["']|["']$/g,"").trim();
+  // trim BEFORE stripping quotes: flow lists split on "," leave a leading space
+  // on every element after the first, which stops ^["'] from matching and leaves
+  // the opening quote in the value. toYaml() then wraps it again ("" -> ""x").
+  const val = s => String(s ?? "").trim().replace(/^["']+|["']+$/g,"").trim();
   const list = s => (String(s).match(/\[(.*)\]/)?.[1] ?? "").split(",").map(x => val(x)).filter(Boolean);
   const cats = [], chans = [], accs = [];
   let mode = null, curCat = null, cur = null, tz = state.timezone, poll = state.pollSeconds;
@@ -408,9 +418,9 @@ function fromYaml(text){
     if(!line.trim() || line.trim().startsWith("#")) continue;
     if(/^categories:/.test(line)){ mode="cat"; curCat=null; cur=null; continue; }
     if(/^accounts:/.test(line)){ mode="acc"; cur=null; continue; }
-    if(/^channels:/.test(line)){ mode="flat"; cur=null; continue; }   // legacy flat format
+    if(/^channels:/.test(line)){ mode="flat"; cur=null; continue; }
     if(/^timezone:/.test(line)){ tz = val(line.slice(line.indexOf(":")+1)); continue; }
-    if(/^poll_seconds:/.test(line)){ poll = +val(line.split(":")[1]) || 90; continue; }
+    if(/^poll_seconds:/.test(line)){ poll = +val(line.split(":")[1]) || 7200; continue; }
 
     const indent = line.match(/^\s*/)[0].length;
     const item = line.match(/^\s*-\s*(\w+):\s*(.*)$/);
@@ -436,7 +446,6 @@ function fromYaml(text){
     }
   }
 
-  // legacy flat channels -> synthesise categories from the category string
   chans.filter(c => c.category === null).forEach(c => {
     const nm = c._cat || "Uncategorised";
     let cat = cats.find(x => x.name === nm);
@@ -462,11 +471,19 @@ function setAcc(o, k, v, val, list){
   if(k === "skip"){ const s = list(v); o.skipReplies = s.includes("replies"); o.skipRetweets = s.includes("retweets"); }
   if(k === "deny") o.deny = list(v).join(", ");
   if(k === "window"){ const w = val(v).split("-"); o.start = w[0] || "09:00"; o.end = w[1] || "23:30"; }
-  if(k === "max_per_hour") o.maxPerHour = +val(v) || 6;
+  if(k === "max_per_hour") o.maxPerHour = +val(v) || 20;
 }
 
-/* ---------------- toolbar ---------------- */
 $("addCat").onclick = () => { edit = {kind:"newCategory"}; render(); window.scrollTo({top:document.body.scrollHeight}); };
+$("saveSettings").onclick = () => {
+  const tz = $("f-tz").value.trim() || "America/Denver";
+  const poll = +$("f-poll").value || 7200;
+  if(tz !== state.timezone || poll !== state.pollSeconds){
+    state.timezone = tz;
+    state.pollSeconds = poll;
+    commit();
+  }
+};
 $("exportBtn").onclick = () => {
   const blob = new Blob([toYaml()], {type:"text/yaml"});
   const a = document.createElement("a");

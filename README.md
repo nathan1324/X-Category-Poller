@@ -85,6 +85,13 @@ something to tune against.
   flood on startup. Expect silence, not a post, the first time.
 - **Tweets older than 6 hours are dropped** as stale. A poller that has been down
   for a while skips what it missed rather than catching up.
+- **Fetches are throttled to one every 5.5s.** twitterapi.io's free tier allows
+  one request per 5 seconds and 429s the rest, so a pass costs roughly
+  `5.5s x accounts` — 11 accounts is about a minute. Keep `poll_seconds`
+  comfortably above that or passes will overlap.
+- **Running out of API credits stops the pass immediately** with
+  `provider out of credits`, rather than retrying every account in turn. Check
+  the balance with `GET /oapi/my/info` using your `X-API-Key`.
 - **`window`** (per account, in the config's `timezone`) silently skips an
   account outside its hours.
 - **`max_per_hour`** caps posts per account; the rest defer to a later pass.

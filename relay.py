@@ -82,11 +82,45 @@ def recent_count(db, handle):
 
 # ---------------------------------------------------------------- provider
 
+class QuotaExhausted(Exception):
+    """
+    The provider refused for lack of credit/quota. Vendor-neutral on purpose:
+    run_once() only needs to know retrying is pointless and the pass should stop.
+    """
+
+
+# twitterapi.io free tier answers one request every 5 seconds; every call after
+# the first in that window returns 429. Poll passes fetch accounts back to back,
+# so the throttle lives here, with the rest of the provider's quirks.
+FETCH_INTERVAL = 5.5
+_last_fetch = 0.0
+
+
 def fetch_tweets(handle, api_key):
     """Return the provider's raw tweet list. Swap this one function to change vendor."""
-    r = requests.get(f"{API_BASE}/twitter/user/last_tweets",
-                     params={"userName": handle},
-                     headers={"X-API-Key": api_key, **UA}, timeout=25)
+    global _last_fetch
+
+    for attempt in range(3):
+        wait = FETCH_INTERVAL - (time.monotonic() - _last_fetch)
+        if wait > 0:
+            time.sleep(wait)
+        _last_fetch = time.monotonic()
+
+        r = requests.get(f"{API_BASE}/twitter/user/last_tweets",
+                         params={"userName": handle},
+                         headers={"X-API-Key": api_key, **UA}, timeout=25)
+        if r.status_code == 402:
+            # Out of credits. Every later account would fail identically, so say
+            # so plainly rather than letting it read as a transient fetch error.
+            try:
+                detail = r.json().get("message") or r.text[:120]
+            except ValueError:
+                detail = r.text[:120]
+            raise QuotaExhausted(f"provider out of credits — {detail}")
+        if r.status_code == 429 and attempt < 2:
+            continue          # throttle drifted; the loop above re-waits
+        break
+
     r.raise_for_status()
     body = r.json()
     data = body.get("data")
@@ -285,6 +319,10 @@ def run_once(cfg, db, api_key, verbose=True, dry_run=False):
 
         try:
             raw = fetch_tweets(handle, api_key)
+        except QuotaExhausted as exc:
+            print(f"  @{handle}: {exc}")
+            print("  stopping this pass — every remaining account would fail the same way")
+            break
         except Exception as exc:
             print(f"  @{handle}: fetch failed — {exc}")
             continue
