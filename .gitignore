@@ -1,0 +1,12 @@
+# Secrets: X_API_KEY and the Discord webhook URLs
+.env
+
+# Local state — poll cursors and the posted/sent history
+relay.db
+
+# Watchlist, exported from watchlist-config.html. Holds no secrets (webhooks are
+# env var *names*), but it is per-deployment config rather than source.
+accounts.yaml
+
+__pycache__/
+*.py[cod]

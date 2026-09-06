@@ -1,0 +1,491 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Watchlist</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ground:#E4E7EA; --surface:#F8F9FA; --ink:#232B33; --muted:#6B7680;
+    --line:#C8CED4; --follow:#0F6E63; --fade:#8C2F39; --data:#3A5A78;
+    --sans:"IBM Plex Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+    --mono:"IBM Plex Mono",ui-monospace,"SF Mono",Menlo,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--ground);color:var(--ink);font-family:var(--sans);
+    font-size:15px;line-height:1.5;-webkit-font-smoothing:antialiased}
+  .wrap{max-width:820px;margin:0 auto;padding:28px 20px 80px}
+
+  .top{display:flex;align-items:baseline;justify-content:space-between;gap:16px;flex-wrap:wrap}
+  h1{font-size:26px;font-weight:600;letter-spacing:-.02em;margin:0}
+  .tally{font-family:var(--mono);font-size:13px;color:var(--muted)}
+  .toolbar{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0 30px;padding-bottom:22px;border-bottom:1px solid var(--line)}
+
+  button{font-family:inherit;font-size:14px;cursor:pointer;border-radius:5px;transition:background .12s,border-color .12s,color .12s}
+  button:focus-visible{outline:2px solid var(--data);outline-offset:2px}
+  .btn{background:var(--surface);border:1px solid var(--line);color:var(--ink);padding:7px 13px}
+  .btn:hover{background:#fff;border-color:var(--muted)}
+  .btn-solid{background:var(--ink);border:1px solid var(--ink);color:var(--surface);padding:7px 13px}
+  .btn-solid:hover{background:#111820}
+  .btn-quiet{background:none;border:1px dashed var(--line);color:var(--muted);padding:9px 13px;width:100%;text-align:left}
+  .btn-quiet:hover{border-color:var(--muted);color:var(--ink)}
+  .btn-mini{background:none;border:none;color:var(--muted);font-size:13px;padding:4px 6px}
+  .btn-mini:hover{color:var(--ink);text-decoration:underline}
+  .btn-mini.danger:hover{color:var(--fade)}
+
+  /* category = real container */
+  .cat{margin-bottom:38px}
+  .cat-head{display:flex;align-items:baseline;gap:10px;padding-bottom:7px;border-bottom:2px solid var(--ink);margin-bottom:16px}
+  .cat-name{font-size:18px;font-weight:600;letter-spacing:-.01em}
+  .cat-count{font-family:var(--mono);font-size:12px;color:var(--muted)}
+  .cat-acts{margin-left:auto;display:flex;gap:2px}
+
+  .chan{margin:0 0 18px 0;padding-left:14px;border-left:1px solid var(--line)}
+  .chan-head{display:flex;align-items:baseline;gap:10px;margin-bottom:8px}
+  .chan-name{font-family:var(--mono);font-size:15px;font-weight:500}
+  .chan-env{font-family:var(--mono);font-size:11px;color:var(--muted)}
+  .chan-acts{margin-left:auto;display:flex;gap:2px}
+
+  .row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:var(--surface);
+    border:1px solid var(--line);border-left:4px solid var(--muted);padding:10px 12px;margin-bottom:5px}
+  .row.d-follow{border-left-color:var(--follow)}
+  .row.d-fade{border-left-color:var(--fade)}
+  .row.d-data{border-left-color:var(--data)}
+  .handle{font-family:var(--mono);font-size:14px;font-weight:500}
+  .disp{font-size:12px;padding:1px 7px;border-radius:3px;background:rgba(0,0,0,.05);color:var(--muted)}
+  .row.d-follow .disp{color:var(--follow)}
+  .row.d-fade .disp{color:var(--fade)}
+  .row.d-data .disp{color:var(--data)}
+  .meta{font-family:var(--mono);font-size:12px;color:var(--muted);margin-left:auto;display:flex;gap:12px}
+  .empty{color:var(--muted);font-size:14px;padding:4px 0 10px}
+
+  .editor{background:var(--surface);border:1px solid var(--muted);padding:16px;margin-bottom:5px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:13px}
+  label{display:block;font-size:12px;color:var(--muted);margin-bottom:4px}
+  input,select{width:100%;font-family:var(--sans);font-size:14px;color:var(--ink);
+    background:#fff;border:1px solid var(--line);border-radius:4px;padding:6px 8px}
+  input.mono{font-family:var(--mono)}
+  input:focus,select:focus{outline:2px solid var(--data);outline-offset:-1px;border-color:var(--data)}
+  .checks{display:flex;gap:18px;margin:14px 0 2px}
+  .checks label{display:flex;align-items:center;gap:6px;color:var(--ink);font-size:14px;margin:0;cursor:pointer}
+  .checks input{width:auto}
+  .ed-foot{display:flex;gap:8px;align-items:center;margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+  .ed-foot .spacer{margin-left:auto}
+
+  .yaml{margin-top:34px;border-top:1px solid var(--line);padding-top:22px}
+  .yhead{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+  .yhead h2{font-size:15px;font-weight:600;margin:0}
+  pre{font-family:var(--mono);font-size:12.5px;line-height:1.65;background:var(--surface);
+    border:1px solid var(--line);padding:16px;overflow-x:auto;margin:0;white-space:pre}
+  .note{font-size:13px;color:var(--muted);margin-top:12px}
+  .hidden{display:none}
+  @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+
+<div class="wrap">
+  <div class="top">
+    <h1>Watchlist</h1>
+    <div class="tally" id="tally"></div>
+  </div>
+  <div class="toolbar">
+    <button class="btn" id="addCat">Add category</button>
+    <button class="btn" id="importBtn">Import config</button>
+    <button class="btn-solid" id="exportBtn">Download accounts.yaml</button>
+    <input type="file" id="fileInput" accept=".yaml,.yml,.txt" class="hidden">
+  </div>
+
+  <div id="tree"></div>
+
+  <div class="yaml">
+    <div class="yhead">
+      <h2>accounts.yaml</h2>
+      <button class="btn-mini" id="copyBtn">Copy</button>
+    </div>
+    <pre id="out"></pre>
+    <p class="note">Webhook URLs live in your environment, never in this file — set each channel's variable before starting the poller.</p>
+  </div>
+</div>
+
+<script>
+const uid = () => Math.random().toString(36).slice(2,9);
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const slugify = s => s.trim().toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
+const envFor = slug => "WEBHOOK_" + (slug || "channel").toUpperCase().replace(/-/g,"_");
+
+let state = {
+  timezone:"America/Denver", pollSeconds:90,
+  categories:[
+    {id:"c1", name:"Sharp data"},
+    {id:"c2", name:"Fade"},
+    {id:"c3", name:"Everything else"}
+  ],
+  channels:[
+    {id:"h1", category:"c1", name:"handle-splits", env:"WEBHOOK_HANDLE_SPLITS"},
+    {id:"h2", category:"c2", name:"fade-material", env:"WEBHOOK_FADE_MATERIAL"},
+    {id:"h3", category:"c3", name:"creators", env:"WEBHOOK_CREATORS"}
+  ],
+  accounts:[
+    {id:uid(), handle:"VSiNLive", channel:"h1", disposition:"data", skipReplies:true,
+     skipRetweets:true, deny:"promo code, link in bio, use code", start:"09:00", end:"23:30", maxPerHour:6},
+    {id:uid(), handle:"ActionNetworkHQ", channel:"h1", disposition:"data", skipReplies:true,
+     skipRetweets:true, deny:"promo code, link in bio, use code", start:"09:00", end:"23:30", maxPerHour:6}
+  ]
+};
+
+// edit = {kind:'account'|'channel'|'category', id} | {kind:'newAccount', parent} | {kind:'newChannel', parent} | {kind:'newCategory'}
+let edit = null;
+
+async function save(){ try{ await window.storage.set("watchlist", JSON.stringify(state)); }catch(e){} }
+async function load(){
+  try{ const r = await window.storage.get("watchlist"); if(r && r.value) state = JSON.parse(r.value); }catch(e){}
+  render();
+}
+function commit(){ render(); save(); }
+function mini(text, extra, fn){
+  const b = document.createElement("button");
+  b.className = "btn-mini " + extra; b.textContent = text; b.onclick = fn; return b;
+}
+function quiet(text, fn){
+  const b = document.createElement("button");
+  b.className = "btn-quiet"; b.textContent = text; b.onclick = fn; return b;
+}
+
+/* ---------------- render ---------------- */
+function render(){
+  const host = $("tree"); host.innerHTML = "";
+
+  state.categories.forEach(cat => {
+    const box = document.createElement("div");
+    box.className = "cat";
+
+    if(edit?.kind === "category" && edit.id === cat.id){
+      box.appendChild(nameForm("Category name", cat.name, v => {
+        cat.name = v; edit = null; commit();
+      }));
+    } else {
+      const chans = state.channels.filter(c => c.category === cat.id);
+      const n = state.accounts.filter(a => chans.some(c => c.id === a.channel)).length;
+      const head = document.createElement("div");
+      head.className = "cat-head";
+      head.innerHTML = `<span class="cat-name">${esc(cat.name)}</span>` +
+        `<span class="cat-count">${chans.length} channels · ${n} accounts</span>`;
+      const acts = document.createElement("div"); acts.className = "cat-acts";
+      acts.appendChild(mini("Rename","",() => { edit = {kind:"category", id:cat.id}; render(); }));
+      acts.appendChild(mini("Remove","danger",() => {
+        const ids = state.channels.filter(c => c.category === cat.id).map(c => c.id);
+        if(ids.length && !confirm(`Remove "${cat.name}" with its ${ids.length} channel(s)?`)) return;
+        state.categories = state.categories.filter(c => c.id !== cat.id);
+        state.channels = state.channels.filter(c => c.category !== cat.id);
+        state.accounts = state.accounts.filter(a => !ids.includes(a.channel));
+        edit = null; commit();
+      }));
+      head.appendChild(acts);
+      box.appendChild(head);
+    }
+
+    state.channels.filter(c => c.category === cat.id).forEach(ch => box.appendChild(channelBlock(ch)));
+
+    if(edit?.kind === "newChannel" && edit.parent === cat.id){
+      box.appendChild(nameForm("New channel name", "", v => {
+        const slug = slugify(v);
+        state.channels.push({id:uid(), category:cat.id, name:slug, env:envFor(slug)});
+        edit = null; commit();
+      }));
+    } else {
+      box.appendChild(quiet("+  Add channel to " + cat.name,
+        () => { edit = {kind:"newChannel", parent:cat.id}; render(); }));
+    }
+    host.appendChild(box);
+  });
+
+  if(edit?.kind === "newCategory"){
+    const b = document.createElement("div"); b.className = "cat";
+    b.appendChild(nameForm("New category name", "", v => {
+      state.categories.push({id:uid(), name:v}); edit = null; commit();
+    }));
+    host.appendChild(b);
+  }
+
+  $("tally").textContent = `${state.accounts.length} accounts · ${state.channels.length} channels · ${state.categories.length} categories`;
+  $("out").textContent = toYaml();
+}
+
+function channelBlock(ch){
+  const box = document.createElement("div");
+  box.className = "chan";
+
+  if(edit?.kind === "channel" && edit.id === ch.id){
+    box.appendChild(channelForm(ch));
+  } else {
+    const head = document.createElement("div");
+    head.className = "chan-head";
+    head.innerHTML = `<span class="chan-name">#${esc(ch.name)}</span><span class="chan-env">${esc(ch.env)}</span>`;
+    const acts = document.createElement("div"); acts.className = "chan-acts";
+    acts.appendChild(mini("Edit","",() => { edit = {kind:"channel", id:ch.id}; render(); }));
+    acts.appendChild(mini("Remove","danger",() => {
+      const n = state.accounts.filter(a => a.channel === ch.id).length;
+      if(n && !confirm(`Remove #${ch.name} and its ${n} account(s)?`)) return;
+      state.channels = state.channels.filter(c => c.id !== ch.id);
+      state.accounts = state.accounts.filter(a => a.channel !== ch.id);
+      edit = null; commit();
+    }));
+    head.appendChild(acts);
+    box.appendChild(head);
+  }
+
+  const rows = state.accounts.filter(a => a.channel === ch.id);
+  if(!rows.length && !(edit?.kind === "newAccount" && edit.parent === ch.id)){
+    const e = document.createElement("div"); e.className = "empty";
+    e.textContent = "No accounts yet."; box.appendChild(e);
+  }
+  rows.forEach(a => box.appendChild(edit?.kind === "account" && edit.id === a.id ? accountForm(a) : rowView(a)));
+
+  if(edit?.kind === "newAccount" && edit.parent === ch.id){
+    box.appendChild(accountForm(blank(ch.id)));
+  } else {
+    box.appendChild(quiet("+  Watch an account", () => { edit = {kind:"newAccount", parent:ch.id}; render(); }));
+  }
+  return box;
+}
+
+function rowView(a){
+  const el = document.createElement("div");
+  el.className = "row d-" + a.disposition;
+  el.innerHTML = `<span class="handle">@${esc(a.handle)}</span>` +
+    `<span class="disp">${esc(a.disposition)}</span>` +
+    `<span class="meta"><span>${esc(a.start)}–${esc(a.end)}</span><span>${a.maxPerHour}/hr</span></span>`;
+  el.appendChild(mini("Edit","",() => { edit = {kind:"account", id:a.id}; render(); }));
+  return el;
+}
+
+/* ---------------- forms ---------------- */
+function nameForm(labelText, value, onSave){
+  const el = document.createElement("div");
+  el.className = "editor";
+  el.innerHTML = `<label for="f-name">${esc(labelText)}</label><input id="f-name" value="${esc(value)}">`;
+  const foot = document.createElement("div"); foot.className = "ed-foot";
+  const ok = document.createElement("button");
+  ok.className = "btn-solid"; ok.textContent = "Save";
+  ok.onclick = () => { const v = $("f-name").value.trim(); if(!v){ $("f-name").focus(); return; } onSave(v); };
+  foot.appendChild(ok);
+  foot.appendChild(mini("Cancel","",() => { edit = null; render(); }));
+  el.appendChild(foot);
+  el.addEventListener("keydown", e => { if(e.key === "Enter") ok.click(); if(e.key === "Escape"){ edit = null; render(); } });
+  setTimeout(() => $("f-name")?.focus(), 0);
+  return el;
+}
+
+function channelForm(ch){
+  const el = document.createElement("div");
+  el.className = "editor";
+  const catOpts = state.categories.map(c =>
+    `<option value="${c.id}"${c.id===ch.category?" selected":""}>${esc(c.name)}</option>`).join("");
+  el.innerHTML = `<div class="grid">
+      <div><label for="f-cname">Channel name</label><input id="f-cname" class="mono" value="${esc(ch.name)}"></div>
+      <div><label for="f-ccat">Category</label><select id="f-ccat">${catOpts}</select></div>
+      <div><label for="f-cenv">Webhook variable</label><input id="f-cenv" class="mono" value="${esc(ch.env)}"></div>
+    </div>`;
+  const foot = document.createElement("div"); foot.className = "ed-foot";
+  const ok = document.createElement("button");
+  ok.className = "btn-solid"; ok.textContent = "Save changes";
+  ok.onclick = () => {
+    const nm = slugify($("f-cname").value);
+    if(!nm){ $("f-cname").focus(); return; }
+    ch.name = nm; ch.category = $("f-ccat").value; ch.env = $("f-cenv").value.trim() || envFor(nm);
+    edit = null; commit();
+  };
+  foot.appendChild(ok);
+  foot.appendChild(mini("Cancel","",() => { edit = null; render(); }));
+  el.appendChild(foot);
+  setTimeout(() => $("f-cname")?.focus(), 0);
+  return el;
+}
+
+function blank(channelId){
+  return {id:uid(), handle:"", channel:channelId, disposition:"follow", skipReplies:true,
+    skipRetweets:true, deny:"promo code, link in bio", start:"09:00", end:"23:30", maxPerHour:6, _new:true};
+}
+
+function accountForm(a){
+  const el = document.createElement("div");
+  el.className = "editor";
+  const chanOpts = state.categories.map(cat => {
+    const opts = state.channels.filter(c => c.category === cat.id).map(c =>
+      `<option value="${c.id}"${c.id===a.channel?" selected":""}>#${esc(c.name)}</option>`).join("");
+    return opts ? `<optgroup label="${esc(cat.name)}">${opts}</optgroup>` : "";
+  }).join("");
+
+  el.innerHTML = `<div class="grid">
+      <div><label for="f-handle">Account handle</label><input id="f-handle" class="mono" value="${esc(a.handle)}" placeholder="VSiNLive"></div>
+      <div><label for="f-disp">Treat as</label><select id="f-disp">
+        <option value="data"${a.disposition==="data"?" selected":""}>Data source</option>
+        <option value="follow"${a.disposition==="follow"?" selected":""}>Follow</option>
+        <option value="fade"${a.disposition==="fade"?" selected":""}>Fade</option></select></div>
+      <div><label for="f-chan">Post to</label><select id="f-chan">${chanOpts}</select></div>
+      <div><label for="f-start">Active from</label><input id="f-start" class="mono" value="${esc(a.start)}"></div>
+      <div><label for="f-end">Until</label><input id="f-end" class="mono" value="${esc(a.end)}"></div>
+      <div><label for="f-max">Posts per hour</label><input id="f-max" class="mono" type="number" min="1" max="60" value="${a.maxPerHour}"></div>
+    </div>
+    <div style="margin-top:13px"><label for="f-deny">Skip posts containing</label>
+      <input id="f-deny" value="${esc(a.deny)}" placeholder="promo code, link in bio"></div>
+    <div class="checks">
+      <label><input type="checkbox" id="f-rep"${a.skipReplies?" checked":""}> Skip replies</label>
+      <label><input type="checkbox" id="f-rt"${a.skipRetweets?" checked":""}> Skip reposts</label>
+    </div>`;
+
+  const foot = document.createElement("div"); foot.className = "ed-foot";
+  const ok = document.createElement("button");
+  ok.className = "btn-solid"; ok.textContent = a._new ? "Add account" : "Save changes";
+  ok.onclick = () => {
+    const h = $("f-handle").value.trim().replace(/^@/,"");
+    if(!h){ $("f-handle").focus(); return; }
+    const rec = {id:a.id, handle:h, channel:$("f-chan").value, disposition:$("f-disp").value,
+      skipReplies:$("f-rep").checked, skipRetweets:$("f-rt").checked, deny:$("f-deny").value.trim(),
+      start:$("f-start").value.trim(), end:$("f-end").value.trim(), maxPerHour:+$("f-max").value || 6};
+    if(a._new) state.accounts.push(rec);
+    else state.accounts = state.accounts.map(x => x.id===a.id ? rec : x);
+    edit = null; commit();
+  };
+  foot.appendChild(ok);
+  foot.appendChild(mini("Cancel","",() => { edit = null; render(); }));
+  if(!a._new){
+    const sp = document.createElement("span"); sp.className = "spacer"; foot.appendChild(sp);
+    foot.appendChild(mini("Remove","danger",() => {
+      state.accounts = state.accounts.filter(x => x.id !== a.id); edit = null; commit();
+    }));
+  }
+  el.appendChild(foot);
+  setTimeout(() => $("f-handle")?.focus(), 0);
+  return el;
+}
+
+/* ---------------- yaml ---------------- */
+function toYaml(){
+  const L = [];
+  L.push(`timezone: ${state.timezone}`);
+  L.push(`poll_seconds: ${state.pollSeconds}`);
+  L.push("", "categories:");
+  if(!state.categories.length) L.push("  []");
+  state.categories.forEach(cat => {
+    L.push(`  - name: "${cat.name}"`);
+    const chans = state.channels.filter(c => c.category === cat.id);
+    L.push("    channels:");
+    if(!chans.length) L.push("      []");
+    chans.forEach(c => {
+      L.push(`      - name: ${c.name}`);
+      L.push(`        webhook_env: ${c.env}`);
+    });
+  });
+  L.push("", "accounts:");
+  if(!state.accounts.length) L.push("  []");
+  state.channels.forEach(ch => {
+    state.accounts.filter(a => a.channel === ch.id).forEach(a => {
+      const skip = [];
+      if(a.skipReplies) skip.push("replies");
+      if(a.skipRetweets) skip.push("retweets");
+      const deny = a.deny.split(",").map(s => s.trim()).filter(Boolean);
+      L.push(`  - handle: ${a.handle}`);
+      L.push(`    channel: ${ch.name}`);
+      L.push(`    disposition: ${a.disposition}`);
+      L.push(`    skip: [${skip.join(", ")}]`);
+      L.push(`    deny: [${deny.map(d => `"${d}"`).join(", ")}]`);
+      L.push(`    window: "${a.start}-${a.end}"`);
+      L.push(`    max_per_hour: ${a.maxPerHour}`);
+    });
+  });
+  return L.join("\n");
+}
+
+function fromYaml(text){
+  const val = s => String(s ?? "").replace(/^["']|["']$/g,"").trim();
+  const list = s => (String(s).match(/\[(.*)\]/)?.[1] ?? "").split(",").map(x => val(x)).filter(Boolean);
+  const cats = [], chans = [], accs = [];
+  let mode = null, curCat = null, cur = null, tz = state.timezone, poll = state.pollSeconds;
+
+  for(const raw of text.split(/\r?\n/)){
+    const line = raw.replace(/\s+$/,"");
+    if(!line.trim() || line.trim().startsWith("#")) continue;
+    if(/^categories:/.test(line)){ mode="cat"; curCat=null; cur=null; continue; }
+    if(/^accounts:/.test(line)){ mode="acc"; cur=null; continue; }
+    if(/^channels:/.test(line)){ mode="flat"; cur=null; continue; }   // legacy flat format
+    if(/^timezone:/.test(line)){ tz = val(line.slice(line.indexOf(":")+1)); continue; }
+    if(/^poll_seconds:/.test(line)){ poll = +val(line.split(":")[1]) || 90; continue; }
+
+    const indent = line.match(/^\s*/)[0].length;
+    const item = line.match(/^\s*-\s*(\w+):\s*(.*)$/);
+    const pair = line.match(/^\s*(\w+):\s*(.*)$/);
+
+    if(mode === "cat"){
+      if(item && indent <= 3){ curCat = {id:uid(), name:val(item[2])}; cats.push(curCat); cur = null; continue; }
+      if(item && indent >= 4){ cur = {id:uid(), category:curCat?.id, name:val(item[2]), env:""}; chans.push(cur); continue; }
+      if(pair && cur && /webhook_env/.test(pair[1])) cur.env = val(pair[2]);
+      continue;
+    }
+    if(mode === "flat"){
+      if(item){ cur = {id:uid(), category:null, name:val(item[2]), env:"", _cat:""}; chans.push(cur); continue; }
+      if(pair && cur){
+        if(pair[1] === "category") cur._cat = val(pair[2]);
+        if(pair[1] === "webhook_env") cur.env = val(pair[2]);
+      }
+      continue;
+    }
+    if(mode === "acc"){
+      if(item){ cur = {id:uid()}; accs.push(cur); setAcc(cur, item[1], item[2], val, list); continue; }
+      if(pair && cur) setAcc(cur, pair[1], pair[2], val, list);
+    }
+  }
+
+  // legacy flat channels -> synthesise categories from the category string
+  chans.filter(c => c.category === null).forEach(c => {
+    const nm = c._cat || "Uncategorised";
+    let cat = cats.find(x => x.name === nm);
+    if(!cat){ cat = {id:uid(), name:nm}; cats.push(cat); }
+    c.category = cat.id; delete c._cat;
+  });
+
+  if(!chans.length){ alert("No channels found — check the file is a watchlist config."); return; }
+  chans.forEach(c => { c.name = c.name || "unnamed"; c.env = c.env || envFor(c.name); });
+  accs.forEach(a => {
+    const m = chans.find(c => c.name === a._chan);
+    a.channel = m ? m.id : chans[0].id; delete a._chan;
+  });
+
+  state = {timezone:tz, pollSeconds:poll, categories:cats, channels:chans, accounts:accs.filter(a => a.handle)};
+  edit = null; commit();
+}
+
+function setAcc(o, k, v, val, list){
+  if(k === "handle") o.handle = val(v).replace(/^@/,"");
+  if(k === "channel") o._chan = val(v);
+  if(k === "disposition") o.disposition = val(v) || "follow";
+  if(k === "skip"){ const s = list(v); o.skipReplies = s.includes("replies"); o.skipRetweets = s.includes("retweets"); }
+  if(k === "deny") o.deny = list(v).join(", ");
+  if(k === "window"){ const w = val(v).split("-"); o.start = w[0] || "09:00"; o.end = w[1] || "23:30"; }
+  if(k === "max_per_hour") o.maxPerHour = +val(v) || 6;
+}
+
+/* ---------------- toolbar ---------------- */
+$("addCat").onclick = () => { edit = {kind:"newCategory"}; render(); window.scrollTo({top:document.body.scrollHeight}); };
+$("exportBtn").onclick = () => {
+  const blob = new Blob([toYaml()], {type:"text/yaml"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = "accounts.yaml"; a.click();
+  URL.revokeObjectURL(a.href);
+};
+$("importBtn").onclick = () => $("fileInput").click();
+$("fileInput").onchange = e => {
+  const f = e.target.files[0]; if(!f) return;
+  const r = new FileReader(); r.onload = () => fromYaml(r.result); r.readAsText(f);
+  e.target.value = "";
+};
+$("copyBtn").onclick = async () => {
+  try{
+    await navigator.clipboard.writeText(toYaml());
+    $("copyBtn").textContent = "Copied";
+    setTimeout(() => { $("copyBtn").textContent = "Copy"; }, 1400);
+  }catch(e){ $("copyBtn").textContent = "Select the text below"; }
+};
+
+load();
+</script>
