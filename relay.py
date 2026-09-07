@@ -25,6 +25,10 @@ UA       = {"User-Agent": "relay/1.0"}
 # Discord allows ~5 webhook requests / 2s. Stay well under it.
 POST_INTERVAL = 0.6
 
+# How long a tweet id stays in `posted`. Far longer than the 6h staleness window,
+# so it still catches duplicates, but bounded so the table cannot grow forever.
+POSTED_TTL = 30 * 86400
+
 
 # ---------------------------------------------------------------- env / config
 
@@ -69,6 +73,11 @@ def db_open():
         CREATE TABLE IF NOT EXISTS sent   (handle TEXT, at INTEGER);
         CREATE INDEX IF NOT EXISTS sent_at ON sent(at);
     """)
+    # `posted` is only a belt-and-braces guard against re-posting; the per-handle
+    # cursor is the real one and has long since moved past anything this old.
+    # Without this the table grows for the life of the deployment.
+    db.execute("DELETE FROM posted WHERE at < ?", (int(time.time()) - POSTED_TTL,))
+    db.commit()
     return db
 
 

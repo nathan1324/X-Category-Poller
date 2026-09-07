@@ -10,3 +10,6 @@ accounts.yaml
 
 __pycache__/
 *.py[cod]
+
+# Scheduled-task run log
+relay.log
