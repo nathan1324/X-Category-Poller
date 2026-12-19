@@ -8,7 +8,7 @@ X -> Discord relay.
   python relay.py                      # loop forever on poll_seconds
 
 Needs:  pip install requests pyyaml
-Env:    X_API_KEY, plus one WEBHOOK_* per channel named in accounts.yaml
+Env:    SORSA_API_KEY (optional, takes precedence) or X_API_KEY, plus one WEBHOOK_* per channel named in accounts.yaml
 """
 
 import argparse, html, json, os, re, sqlite3, sys, time
@@ -109,6 +109,25 @@ def fetch_tweets(handle, api_key):
     """Return the provider's raw tweet list. Swap this one function to change vendor."""
     global _last_fetch
 
+    sorsa_key = os.getenv("SORSA_API_KEY", "").strip()
+    if sorsa_key:
+        # One metered page per poll. Keep replies so each channel's skip rules apply.
+        r = requests.post(
+            "https://api.sorsa.io/v3/user-tweets",
+            json={"username": handle.lstrip("@"), "type": "posts", "with_replies": True},
+            headers={"ApiKey": sorsa_key, **UA}, timeout=25, allow_redirects=False,
+        )
+        if r.status_code == 402:
+            raise QuotaExhausted("Sorsa is out of credits")
+        r.raise_for_status()
+        if r.status_code != 200:
+            raise ValueError(f"Unexpected Sorsa status {r.status_code}")
+        body = r.json()
+        tweets = body.get("tweets") if isinstance(body, dict) else None
+        if not isinstance(tweets, list) or not all(isinstance(t, dict) for t in tweets):
+            raise ValueError("Invalid Sorsa timeline")
+        return tweets
+
     for attempt in range(3):
         wait = FETCH_INTERVAL - (time.monotonic() - _last_fetch)
         if wait > 0:
@@ -161,25 +180,40 @@ def normalise(raw):
 
     media, media_tokens = [], []
     ent = src.get("extendedEntities") or src.get("entities") or {}
-    for m in (ent.get("media") or []):
-        url = m.get("media_url_https") or m.get("media_url")
-        if url:                       # for video this is the thumbnail, which is what an embed wants
-            media.append(url)
-        if m.get("url"):
-            media_tokens.append(m["url"])
+    urls = []
+    if isinstance(ent, list):
+        # Sorsa exposes flat entities. Discord embeds need a still image for video.
+        for item in ent:
+            if item.get("type") == "photo":
+                link = item.get("link") or item.get("preview")
+            elif item.get("type") in ("video", "animated_gif"):
+                link = item.get("preview")
+            else:
+                continue
+            if link:
+                media.append(link)
+    else:
+        urls = (src.get("entities") or {}).get("urls") or []
+        for m in (ent.get("media") or []):
+            url = m.get("media_url_https") or m.get("media_url")
+            if url:
+                media.append(url)
+            if m.get("url"):
+                media_tokens.append(m["url"])
 
     text = html.unescape(src.get("text") or src.get("full_text") or "")
     # Swap t.co shortlinks for their destinations so the post reads sensibly and
     # deny terms can match real domains, then drop the redundant media tokens.
-    for u in ((src.get("entities") or {}).get("urls") or []):
+    for u in urls:
         if u.get("url") and u.get("expanded_url"):
             text = text.replace(u["url"], u["expanded_url"])
     for tok in media_tokens:
         text = text.replace(tok, "")
     text = re.sub(r"[ \t]+\n", "\n", text).strip()
 
+    source_user = src.get("author") or src.get("user") or {}
+    via = source_user.get("userName") or source_user.get("username") or ""
     if is_repost:
-        via = (src.get("author") or src.get("user") or {}).get("userName") or ""
         text = f"RT @{via}: {text}" if via else text
 
     created = raw.get("createdAt") or raw.get("created_at") or ""
@@ -195,20 +229,23 @@ def normalise(raw):
 
     author = raw.get("author") or raw.get("user") or {}
     tid = str(raw.get("id") or raw.get("id_str") or "")
-    name = author.get("userName") or author.get("screen_name") or ""
+    name = author.get("userName") or author.get("screen_name") or author.get("username") or ""
+    link = src.get("url")
+    if not link and via and src.get("id"):
+        link = f"https://x.com/{via}/status/{src['id']}"
 
     return {
         "id":        tid,
         "text":      text,
         "created":   ts,
         # For a retweet this points at the original post, matching the text shown.
-        "url":       src.get("url") or (f"https://x.com/{name}/status/{tid}" if name else ""),
-        "is_reply":  bool(raw.get("isReply") or raw.get("inReplyToId")
+        "url":       link or (f"https://x.com/{name}/status/{tid}" if name else ""),
+        "is_reply":  bool(raw.get("isReply") or raw.get("is_reply") or raw.get("inReplyToId")
                           or raw.get("in_reply_to_status_id")),
-        "is_repost": is_repost or (raw.get("text") or "").startswith("RT @"),
-        "author":    author.get("name") or name or "unknown",
+        "is_repost": is_repost or (raw.get("text") or raw.get("full_text") or "").startswith("RT @"),
+        "author":    author.get("name") or author.get("display_name") or name or "unknown",
         "handle":    name,
-        "avatar":    author.get("profilePicture") or author.get("profile_image_url_https") or "",
+        "avatar":    author.get("profilePicture") or author.get("profile_image_url_https") or author.get("profile_image_url") or "",
         "media":     media,
     }
 
@@ -432,8 +469,8 @@ def main():
 
     load_env()
     api_key = os.getenv("X_API_KEY")
-    if not api_key:
-        sys.exit("X_API_KEY not set — put it in .env")
+    if not api_key and not os.getenv("SORSA_API_KEY", "").strip():
+        sys.exit("Set SORSA_API_KEY or X_API_KEY in .env")
 
     if args.probe:
         probe(args.probe.lstrip("@"), api_key)
